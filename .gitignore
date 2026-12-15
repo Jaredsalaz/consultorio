@@ -1,0 +1,14 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Logs & local caches
+npm-debug.log*
+.vite/
+.impeccable/
+.taste-skill/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.local

@@ -87,7 +87,7 @@ export const TreatmentsShowcase: React.FC<TreatmentsShowcaseProps> = ({
           <div className="lg:col-span-5">
             <div className="dz-arch-soft dz-photo-zoom mx-auto max-w-md border border-[#A8873E]/35 bg-[#E7DFD0]">
               <img
-                src="/media/smile-portrait.jpg"
+                src="./media/smile-portrait.jpg"
                 alt="Paciente con sonrisa natural y saludable cuidada en DentalZen"
                 className="aspect-[4/3] h-full w-full object-cover"
               />
@@ -235,7 +235,7 @@ export const TreatmentsShowcase: React.FC<TreatmentsShowcaseProps> = ({
               <X className="h-5 w-5" />
             </button>
             <img
-              src="/media/promo-flyer.jpg"
+              src="./media/promo-flyer.jpg"
               alt="Promoción oficial Consultorio Dental DentalZen: $650 Consulta más Limpieza dental más Aplicación de flúor"
               className="max-h-[76dvh] w-full rounded-[12px] object-contain"
             />

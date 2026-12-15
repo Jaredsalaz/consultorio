@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   ArrowDown,
   Calendar,
@@ -19,11 +20,26 @@ import {
   type ClinicHotspot,
 } from '../data/clinicData';
 import {
+  createBoucleFabricTexture,
   createDoorEtchedGlassTexture,
-  createFlutedOakTexture,
+  createFlutedOakPBR,
+  createLimewashPlasterTexture,
   createReceptionSignTexture,
-  createTravertineTexture,
+  createSoftShadowTexture,
+  createTravertinePBR,
 } from '../three/proceduralTextures';
+import {
+  createArchitecturalArchWall,
+  createContactShadow,
+  createCurvedReceptionDesk,
+  createFlutedCoffeeTable,
+  createLinearBrassSconce,
+  createOrganicBoucleSofa,
+  createRealisticOliveTree,
+  createSculptedDentalUnit,
+  createSunbeamMesh,
+  type ClinicMaterialPalette,
+} from '../three/clinicModels';
 import { buildAnatomicalToothRig } from '../three/toothGeometry';
 
 interface ClinicWalkthrough3DProps {
@@ -74,7 +90,6 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
     autoTourRef.current = autoTour;
   }, [autoTour]);
 
-  // Helper to smoothly scroll the window to a normalized progress [0..1] within the walkthrough runway
   const scrollToProgress = useCallback((targetRatio: number) => {
     const el = sectionRef.current;
     if (!el) return;
@@ -90,7 +105,7 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
 
   const handleEnterClinic = useCallback(() => {
     setOpenHotspot(null);
-    scrollToProgress(0.35);
+    scrollToProgress(0.34);
   }, [scrollToProgress]);
 
   const handleHotspotAction = useCallback(
@@ -107,7 +122,6 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
     [onJumpToTooth, onOpenVideoReel, onSelectTreatmentAndBook]
   );
 
-  // Keyboard Escape closes open hotspot popover
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -119,7 +133,6 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Main Three.js Architectural Clinic Engine
   useEffect(() => {
     const host = canvasHostRef.current;
     if (!host) return;
@@ -143,567 +156,737 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
       return () => mqReduced.removeEventListener('change', onMqChange);
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
-    renderer.shadowMap.enabled = false;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#19140f');
-    scene.fog = new THREE.FogExp2('#1b1611', 0.036);
+    scene.background = new THREE.Color('#1c1711');
+    scene.fog = new THREE.FogExp2('#201a14', 0.025);
+
+    // Physical Image-Based Lighting (RoomEnvironment) for photorealistic reflections on brass, glass, stone & leather
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.68;
+    roomEnv.dispose();
+    pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(
-      52,
+      49,
       Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight),
       0.1,
-      60
+      65
     );
 
     // --------------------------------------------------------
-    // TEXTURES & MATERIALS (Warm Travertine, Fluted Oak, Brass)
+    // HIGH-RESOLUTION PROCEDURAL PBR MATERIAL PALETTE
     // --------------------------------------------------------
-    const travertineFloorTex = createTravertineTexture(6, 16);
-    const travertineWallTex = createTravertineTexture(3, 2);
-    const flutedOakTex = createFlutedOakTexture(4, 1);
+    const floorTravPBR = createTravertinePBR(5, 14, [2, 2], true);
+    const wallTravPBR = createTravertinePBR(4, 2, [2, 3], false);
+    const flutedOakPBR = createFlutedOakPBR(4, 1);
+    const plasterTex = createLimewashPlasterTexture(4, 3);
+    const boucleTex = createBoucleFabricTexture(7, 7);
+    const contactShadowTex = createSoftShadowTexture();
     const doorLeftTex = createDoorEtchedGlassTexture('left');
     const doorRightTex = createDoorEtchedGlassTexture('right');
     const receptionSignTex = createReceptionSignTexture();
 
     const texLoader = new THREE.TextureLoader();
-    const receptionPhotoTex = texLoader.load('/media/clinic-reception.jpg');
+    const receptionPhotoTex = texLoader.load('./media/clinic-reception.jpg');
     receptionPhotoTex.colorSpace = THREE.SRGBColorSpace;
-    const smilePhotoTex = texLoader.load('/media/smile-portrait.jpg');
+    const smilePhotoTex = texLoader.load('./media/smile-portrait.jpg');
     smilePhotoTex.colorSpace = THREE.SRGBColorSpace;
-    const suitePhotoTex = texLoader.load('/media/clinic-suite.jpg');
+    const suitePhotoTex = texLoader.load('./media/clinic-suite.jpg');
     suitePhotoTex.colorSpace = THREE.SRGBColorSpace;
 
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: travertineFloorTex,
-      roughness: 0.42,
-      metalness: 0.06,
-    });
-    const wallStoneMat = new THREE.MeshStandardMaterial({
-      map: travertineWallTex,
-      color: new THREE.Color('#eee5d4'),
-      roughness: 0.68,
-      metalness: 0.02,
-    });
-    const plasterMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#f4eee1'),
-      roughness: 0.82,
-      metalness: 0.02,
-    });
-    const oakMat = new THREE.MeshStandardMaterial({
-      map: flutedOakTex,
-      roughness: 0.56,
-      metalness: 0.05,
-    });
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#c8a65a'),
-      roughness: 0.26,
-      metalness: 0.88,
-    });
-    const warmLightMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#fff5df'),
-      emissive: new THREE.Color('#ffdca2'),
-      emissiveIntensity: 1.85,
-      roughness: 0.2,
-    });
-    const leatherCreamMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#ece4d5'),
-      roughness: 0.42,
-      metalness: 0.02,
-      clearcoat: 0.22,
-    });
-    const linenSofaMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#e2d7c5'),
-      roughness: 0.88,
-      metalness: 0.0,
-    });
+    const mats: ClinicMaterialPalette = {
+      floorStone: new THREE.MeshPhysicalMaterial({
+        map: floorTravPBR.map,
+        bumpMap: floorTravPBR.bumpMap,
+        bumpScale: 0.012,
+        roughnessMap: floorTravPBR.roughnessMap,
+        roughness: 0.34,
+        metalness: 0.04,
+        clearcoat: 0.42,
+        clearcoatRoughness: 0.24,
+        envMapIntensity: 1.05,
+      }),
+      wallStone: new THREE.MeshStandardMaterial({
+        map: wallTravPBR.map,
+        bumpMap: wallTravPBR.bumpMap,
+        bumpScale: 0.02,
+        roughnessMap: wallTravPBR.roughnessMap,
+        color: new THREE.Color('#f1e8d9'),
+        roughness: 0.72,
+        metalness: 0.02,
+        envMapIntensity: 0.65,
+      }),
+      plaster: new THREE.MeshStandardMaterial({
+        map: plasterTex,
+        color: new THREE.Color('#f6f0e4'),
+        roughness: 0.86,
+        metalness: 0.0,
+        envMapIntensity: 0.5,
+      }),
+      oak: new THREE.MeshStandardMaterial({
+        map: flutedOakPBR.map,
+        bumpMap: flutedOakPBR.bumpMap,
+        bumpScale: 0.042,
+        roughnessMap: flutedOakPBR.roughnessMap,
+        roughness: 0.62,
+        metalness: 0.04,
+        envMapIntensity: 0.75,
+      }),
+      brass: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#cfa857'),
+        roughness: 0.24,
+        metalness: 0.94,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.2,
+        envMapIntensity: 1.65,
+      }),
+      chrome: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#e6e8ec'),
+        roughness: 0.14,
+        metalness: 0.96,
+        envMapIntensity: 1.5,
+      }),
+      ceramicPearl: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#f4efe5'),
+        roughness: 0.18,
+        metalness: 0.03,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.12,
+        envMapIntensity: 1.15,
+      }),
+      leatherCream: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color('#eae1d0'),
+        roughness: 0.38,
+        metalness: 0.02,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.32,
+        sheen: 0.35,
+        sheenColor: new THREE.Color('#fff7e8'),
+        envMapIntensity: 0.9,
+      }),
+      boucle: new THREE.MeshPhysicalMaterial({
+        map: boucleTex,
+        bumpMap: boucleTex,
+        bumpScale: 0.016,
+        color: new THREE.Color('#ebe2d1'),
+        roughness: 0.92,
+        metalness: 0.0,
+        sheen: 0.85,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color('#fff9ef'),
+      }),
+      warmEmissive: new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#fff7e6'),
+        emissive: new THREE.Color('#ffe0a6'),
+        emissiveIntensity: 1.6,
+        roughness: 0.2,
+      }),
+      softGlow: new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#ffe9bc'),
+        emissive: new THREE.Color('#e7b963'),
+        emissiveIntensity: 0.95,
+        roughness: 0.3,
+      }),
+      darkBronze: new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#2c241c'),
+        roughness: 0.44,
+        metalness: 0.65,
+        envMapIntensity: 1.1,
+      }),
+      contactShadowTex,
+    };
 
     // --------------------------------------------------------
-    // LIGHTING — Architectural Sunlit Sanctuary
+    // ARCHITECTURAL LIGHTING WITH SOFT SHADOWS
     // --------------------------------------------------------
-    const hemiLight = new THREE.HemisphereLight('#fff6e8', '#3c3024', 0.95);
+    const hemiLight = new THREE.HemisphereLight('#fff5e4', '#4d3e2f', 0.85);
     scene.add(hemiLight);
 
-    const exteriorLight = new THREE.PointLight('#ffe8c2', 16, 16, 1.5);
-    exteriorLight.position.set(0, 3.8, 9.6);
-    scene.add(exteriorLight);
+    // Warm morning sun streaming diagonally through the clinic windows (casts real soft shadows!)
+    const sunKey = new THREE.DirectionalLight('#ffefd1', 1.85);
+    sunKey.position.set(6.5, 6.2, 4.5);
+    sunKey.castShadow = true;
+    sunKey.shadow.mapSize.set(1024, 1024);
+    sunKey.shadow.camera.near = 1;
+    sunKey.shadow.camera.far = 34;
+    sunKey.shadow.camera.left = -10;
+    sunKey.shadow.camera.right = 10;
+    sunKey.shadow.camera.top = 10;
+    sunKey.shadow.camera.bottom = -16;
+    sunKey.shadow.bias = -0.0005;
+    sunKey.shadow.normalBias = 0.025;
+    scene.add(sunKey);
 
-    const receptionSun = new THREE.PointLight('#fff0d4', 24, 18, 1.4);
-    receptionSun.position.set(1.2, 3.6, 0.2);
-    scene.add(receptionSun);
+    // Threshold exterior architectural accent light
+    const exteriorWarmLight = new THREE.PointLight('#ffe8be', 15, 14, 1.5);
+    exteriorWarmLight.position.set(0, 3.65, 9.2);
+    scene.add(exteriorWarmLight);
 
-    const corridorGlow = new THREE.PointLight('#f6d799', 15, 14, 1.5);
-    corridorGlow.position.set(0, 3.2, -5.8);
-    scene.add(corridorGlow);
+    // Reception soft ceiling cove wash
+    const receptionLight = new THREE.PointLight('#fff0d2', 18, 15, 1.5);
+    receptionLight.position.set(0.4, 3.7, 0.2);
+    scene.add(receptionLight);
 
-    const suiteSurgicalLight = new THREE.PointLight('#fffaf0', 28, 18, 1.45);
-    suiteSurgicalLight.position.set(-0.2, 3.3, -11.0);
-    scene.add(suiteSurgicalLight);
+    // Corridor warm gallery wash
+    const corridorLight = new THREE.PointLight('#f7da9e', 12, 12, 1.55);
+    corridorLight.position.set(0, 3.3, -5.8);
+    scene.add(corridorLight);
 
-    const pedestalRimLight = new THREE.PointLight('#e6c273', 14, 9, 1.6);
-    pedestalRimLight.position.set(0.2, 2.2, -13.9);
-    scene.add(pedestalRimLight);
+    // Clinical Suite focused overhead surgical key light (casts soft shadows around dental unit)
+    const suiteSpot = new THREE.SpotLight('#fff9ee', 34, 16, Math.PI / 2.6, 0.58, 1.4);
+    suiteSpot.position.set(-0.2, 4.05, -10.8);
+    suiteSpot.target.position.set(-0.2, 0.8, -11.0);
+    suiteSpot.castShadow = true;
+    suiteSpot.shadow.mapSize.set(1024, 1024);
+    suiteSpot.shadow.bias = -0.0004;
+    scene.add(suiteSpot);
+    scene.add(suiteSpot.target);
+
+    // Specimen pedestal golden rim highlight at the end of the suite
+    const pedestalLight = new THREE.PointLight('#ecc97b', 11, 8, 1.6);
+    pedestalLight.position.set(0.25, 2.35, -13.9);
+    scene.add(pedestalLight);
 
     // --------------------------------------------------------
-    // ARCHITECTURAL SHELL (Floor, Ceiling, Walls)
+    // ARCHITECTURAL SHELL (Honed Stone Floor, Recessed Cove Ceiling, Walls)
     // --------------------------------------------------------
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 34), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 34), mats.floorStone);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0, -2.5);
+    floor.receiveShadow = true;
     scene.add(floor);
 
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(14, 34), plasterMat);
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(14, 34), mats.plaster);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.set(0, 4.4, -2.5);
     scene.add(ceiling);
 
-    // Side structural walls of the clinic
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.6, 32), wallStoneMat);
+    // Left & right structural walls + recessed brushed-bronze baseboards
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.6, 32), mats.wallStone);
     leftWall.position.set(-4.7, 2.2, -2.0);
+    leftWall.receiveShadow = true;
     scene.add(leftWall);
 
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.6, 32), wallStoneMat);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.6, 32), mats.wallStone);
     rightWall.position.set(4.7, 2.2, -2.0);
+    rightWall.receiveShadow = true;
     scene.add(rightWall);
 
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(10, 4.6, 0.4), wallStoneMat);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(10, 4.6, 0.4), mats.wallStone);
     backWall.position.set(0, 2.2, -16.2);
+    backWall.receiveShadow = true;
     scene.add(backWall);
 
+    // Recessed architectural shadow-gap baseboards along walls
+    [-4.49, 4.49].forEach((wx) => {
+      const baseboard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 30), mats.darkBronze);
+      baseboard.position.set(wx, 0.04, -2.0);
+      scene.add(baseboard);
+    });
+
     // --------------------------------------------------------
-    // ACT I STAGE 0: THE ENTRANCE FACADE & SWINGING ARCH DOORS (Z = +6.2)
+    // STAGE 0: BESPOKE ROMAN ARCH FACADE & CURVED ARCHED GLASS DOORS (Z = +6.2)
     // --------------------------------------------------------
     const entranceGroup = new THREE.Group();
     entranceGroup.position.set(0, 0, 6.2);
     scene.add(entranceGroup);
 
-    // Flanking stone facade piers + fluted oak reveals
-    const leftPier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.5, 0.9), wallStoneMat);
-    leftPier.position.set(-3.35, 2.25, 0);
-    entranceGroup.add(leftPier);
+    // Carved thick architectural travertine arch facade
+    const facadeArch = createArchitecturalArchWall(9.6, 4.45, 1.6, 2.02, 0.78, mats);
+    entranceGroup.add(facadeArch);
 
-    const rightPier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.5, 0.9), wallStoneMat);
-    rightPier.position.set(3.35, 2.25, 0);
-    entranceGroup.add(rightPier);
+    // Flanking fluted white-oak architectural portal reveals (matching clinic-entrance.jpg!)
+    [-2.08, 2.08].forEach((rx) => {
+      const oakPanel = new THREE.Mesh(new THREE.BoxGeometry(0.68, 4.42, 0.86), mats.oak);
+      oakPanel.position.set(rx, 2.21, 0.05);
+      oakPanel.castShadow = true;
+      oakPanel.receiveShadow = true;
+      entranceGroup.add(oakPanel);
+    });
 
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.95, 0.9), wallStoneMat);
-    lintel.position.set(0, 4.02, 0);
-    entranceGroup.add(lintel);
-
-    const leftOakReveal = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 1.0), oakMat);
-    leftOakReveal.position.set(-1.72, 1.8, 0.04);
-    entranceGroup.add(leftOakReveal);
-
-    const rightOakReveal = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.6, 1.0), oakMat);
-    rightOakReveal.position.set(1.72, 1.8, 0.04);
-    entranceGroup.add(rightOakReveal);
-
-    // Arched brass architectural portal molding + full-height vertical brass jambs
+    // Full continuous brushed champagne-brass Roman arch door frame & vertical jambs
     const archTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(1.58, 0.055, 16, 48, Math.PI),
-      brassMat
+      new THREE.TorusGeometry(1.58, 0.048, 20, 64, Math.PI),
+      mats.brass
     );
-    archTrim.position.set(0, 2.02, 0.44);
+    archTrim.position.set(0, 2.02, 0.36);
     entranceGroup.add(archTrim);
 
     [-1.58, 1.58].forEach((jx) => {
-      const jambLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.04, 16), brassMat);
-      jambLeg.position.set(jx, 1.01, 0.44);
-      entranceGroup.add(jambLeg);
+      const jamb = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 2.04, 18), mats.brass);
+      jamb.position.set(jx, 1.01, 0.36);
+      entranceGroup.add(jamb);
     });
 
-    // Architectural travertine spandrel plate above the brass arch
-    const archSpandrelShape = new THREE.Shape();
-    archSpandrelShape.moveTo(-1.75, 2.02);
-    archSpandrelShape.lineTo(-1.75, 3.62);
-    archSpandrelShape.lineTo(1.75, 3.62);
-    archSpandrelShape.lineTo(1.75, 2.02);
-    archSpandrelShape.absarc(0, 2.02, 1.58, 0, Math.PI, false);
-    const spandrelGeo = new THREE.ExtrudeGeometry(archSpandrelShape, {
-      depth: 0.48,
-      bevelEnabled: false,
-    });
-    const spandrelMesh = new THREE.Mesh(spandrelGeo, wallStoneMat);
-    spandrelMesh.position.set(0, 0, 0.01);
-    entranceGroup.add(spandrelMesh);
+    // Concealed overhead warm soffit light washing down across the threshold
+    const soffitWash = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.035, 0.08), mats.warmEmissive);
+    soffitWash.position.set(0, 3.85, 0.45);
+    entranceGroup.add(soffitWash);
 
-    // Brass threshold inlay on floor
-    const thresholdBar = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.02, 0.22), brassMat);
-    thresholdBar.position.set(0, 0.01, 0.1);
-    entranceGroup.add(thresholdBar);
-
-    // Glowing overhead architectural light strip on entrance soffit
-    const entranceSoffitLight = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.04, 0.08), warmLightMat);
-    entranceSoffitLight.position.set(0, 3.55, 0.35);
-    entranceGroup.add(entranceSoffitLight);
-
-    // SWINGING DOUBLE GLASS & BRASS DOORS
-    const buildDoorLeaf = (side: 'left' | 'right') => {
+    // SWINGING DOUBLE CURVED-ARCH GLASS & BRASS DOORS
+    const buildArchedDoorLeaf = (side: 'left' | 'right') => {
       const pivot = new THREE.Group();
-      const hingeX = side === 'left' ? -1.56 : 1.56;
+      const archR = 1.54;
+      const springY = 2.02;
+      const hingeX = side === 'left' ? -archR : archR;
       pivot.position.set(hingeX, 0, 0.06);
 
-      const leafW = 1.52;
-      const leafH = 3.42;
       const dir = side === 'left' ? 1 : -1;
-      const centerX = dir * (leafW / 2);
+      const leafW = archR - 0.02;
 
-      // Etched frosted glass pane
+      // Physically curved half-arch glass door shape matching the Roman portal opening!
+      const glassShape = new THREE.Shape();
+      if (side === 'left') {
+        glassShape.moveTo(0.04, 0.08);
+        glassShape.lineTo(leafW - 0.03, 0.08);
+        glassShape.lineTo(leafW - 0.03, springY + archR - 0.04);
+        glassShape.absarc(archR, springY, archR - 0.04, Math.PI / 2, Math.PI, false);
+        glassShape.lineTo(0.04, 0.08);
+      } else {
+        glassShape.moveTo(-leafW + 0.03, 0.08);
+        glassShape.lineTo(-0.04, 0.08);
+        glassShape.lineTo(-0.04, springY);
+        glassShape.absarc(-archR, springY, archR - 0.04, 0, Math.PI / 2, false);
+        glassShape.lineTo(-leafW + 0.03, 0.08);
+      }
+
+      const glassGeo = new THREE.ShapeGeometry(glassShape, 36);
+      // Normalize UVs cleanly across each leaf so etched DentalZen gold typography aligns crisply
+      const posAttr = glassGeo.attributes.position;
+      const uvArr = new Float32Array(posAttr.count * 2);
+      for (let i = 0; i < posAttr.count; i++) {
+        const px = posAttr.getX(i);
+        const py = posAttr.getY(i);
+        const u = side === 'left' ? px / leafW : (px + leafW) / leafW;
+        const v = py / (springY + archR);
+        uvArr[i * 2] = clamp(u, 0, 1);
+        uvArr[i * 2 + 1] = clamp(v, 0, 1);
+      }
+      glassGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+
+      // Crystal-clear architectural glass pane (lets warm sunlit clinic interior shine through)
       const glassMat = new THREE.MeshPhysicalMaterial({
-        map: side === 'left' ? doorLeftTex : doorRightTex,
-        color: new THREE.Color('#fbf7ee'),
-        roughness: 0.14,
-        metalness: 0.05,
+        color: new THREE.Color('#fcf8ef'),
+        roughness: 0.06,
+        metalness: 0.04,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.24,
         clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        reflectivity: 0.95,
+        envMapIntensity: 1.5,
         side: THREE.DoubleSide,
       });
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(leafW - 0.12, leafH - 0.14), glassMat);
-      pane.position.set(centerX, leafH / 2 + 0.04, 0);
+      const pane = new THREE.Mesh(glassGeo, glassMat);
       pivot.add(pane);
 
-      // Brushed brass perimeter stiles & rails
-      const outerStile = new THREE.Mesh(new THREE.BoxGeometry(0.065, leafH, 0.07), brassMat);
-      outerStile.position.set(dir * 0.032, leafH / 2 + 0.02, 0);
+      // Dedicated crisp high-contrast smoked-espresso & champagne-gold door lettering overlay (never washed out by glass opacity)
+      const letteringMat = new THREE.MeshBasicMaterial({
+        map: side === 'left' ? doorLeftTex : doorRightTex,
+        transparent: true,
+        toneMapped: false,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const letteringOverlay = new THREE.Mesh(glassGeo, letteringMat);
+      letteringOverlay.position.z = 0.008;
+      pivot.add(letteringOverlay);
+
+      // Brushed brass perimeter stiles & curved top arch rail
+      const outerStile = new THREE.Mesh(new THREE.BoxGeometry(0.055, springY + 0.02, 0.065), mats.brass);
+      outerStile.position.set(dir * 0.028, springY / 2, 0);
       pivot.add(outerStile);
 
-      const innerStile = new THREE.Mesh(new THREE.BoxGeometry(0.065, leafH, 0.07), brassMat);
-      innerStile.position.set(dir * (leafW - 0.032), leafH / 2 + 0.02, 0);
-      pivot.add(innerStile);
+      const centerStile = new THREE.Mesh(
+        new THREE.BoxGeometry(0.052, springY + archR - 0.03, 0.065),
+        mats.brass
+      );
+      centerStile.position.set(dir * (leafW - 0.026), (springY + archR - 0.03) / 2, 0);
+      pivot.add(centerStile);
 
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.07, 0.07), brassMat);
-      topRail.position.set(centerX, leafH - 0.015, 0);
-      pivot.add(topRail);
-
-      const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.12, 0.07), brassMat);
-      bottomRail.position.set(centerX, 0.06, 0);
+      const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, 0.095, 0.068), mats.brass);
+      bottomRail.position.set(dir * (leafW / 2), 0.05, 0);
       pivot.add(bottomRail);
 
-      // Sculptural brass D-pull handle (matching clinic-entrance.jpg!)
-      const handleX = dir * (leafW - 0.15);
-      const handleBarFront = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.56, 16), brassMat);
-      handleBarFront.position.set(handleX, 1.38, 0.12);
-      pivot.add(handleBarFront);
+      // Curved brass arch edge following the quarter-circle top of the door leaf
+      const topArchRail = new THREE.Mesh(
+        new THREE.TorusGeometry(
+          archR - 0.025,
+          0.032,
+          14,
+          36,
+          Math.PI / 2
+        ),
+        mats.brass
+      );
+      topArchRail.position.set(dir * archR, springY, 0);
+      topArchRail.rotation.z = side === 'left' ? Math.PI / 2 : 0;
+      pivot.add(topArchRail);
 
-      const handleBarBack = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.56, 16), brassMat);
-      handleBarBack.position.set(handleX, 1.38, -0.12);
-      pivot.add(handleBarBack);
+      // Bespoke Pill-Shaped Brushed Brass D-Pull Handle (matching clinic-entrance.jpg!)
+      const handleX = dir * (leafW - 0.14);
+      const handleFront = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.46, 10, 16), mats.brass);
+      handleFront.position.set(handleX, 1.32, 0.11);
+      pivot.add(handleFront);
 
-      const standoffTop = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.24, 12), brassMat);
-      standoffTop.rotation.x = Math.PI / 2;
-      standoffTop.position.set(handleX, 1.62, 0);
-      pivot.add(standoffTop);
+      const handleBack = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.46, 10, 16), mats.brass);
+      handleBack.position.set(handleX, 1.32, -0.11);
+      pivot.add(handleBack);
 
-      const standoffBot = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.24, 12), brassMat);
-      standoffBot.rotation.x = Math.PI / 2;
-      standoffBot.position.set(handleX, 1.14, 0);
-      pivot.add(standoffBot);
+      [1.52, 1.12].forEach((hy) => {
+        const standoff = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 12), mats.brass);
+        standoff.rotation.x = Math.PI / 2;
+        standoff.position.set(handleX, hy, 0);
+        pivot.add(standoff);
+      });
 
       return pivot;
     };
 
-    const leftDoorPivot = buildDoorLeaf('left');
-    const rightDoorPivot = buildDoorLeaf('right');
+    const leftDoorPivot = buildArchedDoorLeaf('left');
+    const rightDoorPivot = buildArchedDoorLeaf('right');
     entranceGroup.add(leftDoorPivot, rightDoorPivot);
 
     // --------------------------------------------------------
-    // ACT I STAGE 1: RECEPTION SANCTUARY (Z = +5 to -3.5)
+    // STAGE 1: SUNLIT RECEPTION SANCTUARY (Z = +5.2 to -3.4)
     // --------------------------------------------------------
-    // Fluted oak feature accent wall behind reception
-    const receptionOakWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.3, 6.2), oakMat);
-    receptionOakWall.position.set(-4.42, 2.15, -0.4);
+    // Fluted white-oak accent wall behind reception with two vertical brushed-brass sconces
+    const receptionOakWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.32, 6.4), mats.oak);
+    receptionOakWall.position.set(-4.42, 2.16, -0.35);
+    receptionOakWall.receiveShadow = true;
     scene.add(receptionOakWall);
 
-    // Monolithic travertine reception desk
-    const deskBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.05, 3.1), wallStoneMat);
-    deskBase.position.set(-2.25, 0.525, -0.4);
-    scene.add(deskBase);
+    [-2.55, 1.85].forEach((sz) => {
+      const sconce = createLinearBrassSconce(mats);
+      sconce.position.set(-4.31, 2.35, sz);
+      sconce.rotation.y = Math.PI / 2;
+      scene.add(sconce);
+    });
 
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.06, 3.18), plasterMat);
-    deskTop.position.set(-2.25, 1.07, -0.4);
-    scene.add(deskTop);
+    // Sculpted Architectural Obsidian & Brushed-Brass DentalZen Wall Plaque behind Reception
+    const receptionSignGroup = new THREE.Group();
+    receptionSignGroup.position.set(-4.29, 2.52, -0.35);
+    receptionSignGroup.rotation.y = Math.PI / 2;
 
-    // Warm recessed brass LED strip under reception desk
-    const deskGlow = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.9), warmLightMat);
-    deskGlow.position.set(-1.66, 0.08, -0.4);
-    scene.add(deskGlow);
-
-    // Illuminated DentalZen architectural signage above reception
-    const signPanel = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.2, 0.8),
-      new THREE.MeshBasicMaterial({ map: receptionSignTex, transparent: true })
+    // Concealed warm architectural halo glow behind the brass nameplate
+    const signBackGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.62, 1.08),
+      mats.softGlow
     );
-    signPanel.position.set(-4.28, 2.55, -0.4);
-    signPanel.rotation.y = Math.PI / 2;
-    scene.add(signPanel);
+    signBackGlow.position.z = -0.025;
+    receptionSignGroup.add(signBackGlow);
 
-    // Curved waiting lounge sofa + warm accent table on right side
-    const sofaSeat = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.44, 2.7), linenSofaMat);
-    sofaSeat.position.set(2.9, 0.24, -1.3);
-    scene.add(sofaSeat);
+    // Solid brushed champagne-brass outer architectural bezel
+    const signBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(3.52, 0.98, 0.05),
+      mats.brass
+    );
+    signBezel.castShadow = true;
+    receptionSignGroup.add(signBezel);
 
-    const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.52, 2.7), linenSofaMat);
-    sofaBack.position.set(3.32, 0.66, -1.3);
-    scene.add(sofaBack);
+    // Razor-sharp obsidian-espresso face with luminous champagne-gold DentalZen typography
+    const signPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.42, 0.9),
+      new THREE.MeshBasicMaterial({ map: receptionSignTex, toneMapped: false })
+    );
+    signPanel.position.z = 0.028;
+    receptionSignGroup.add(signPanel);
+    scene.add(receptionSignGroup);
 
-    // Minimal travertine coffee plinth + sculptural botanical olive planter
-    const coffeeTable = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.36, 32), wallStoneMat);
-    coffeeTable.position.set(1.75, 0.18, -1.3);
+    // Sculpted Monolithic Curved Travertine Reception Desk
+    const receptionDesk = createCurvedReceptionDesk(mats);
+    receptionDesk.position.set(-2.25, 0, -0.4);
+    scene.add(receptionDesk);
+
+    // Sculpted Organic Cream Bouclé Waiting Lounge Sofa
+    const loungeSofa = createOrganicBoucleSofa(mats);
+    loungeSofa.position.set(3.05, 0, -1.35);
+    scene.add(loungeSofa);
+
+    // Sculpted Fluted Travertine Coffee Plinth with Books
+    const coffeeTable = createFlutedCoffeeTable(mats);
+    coffeeTable.position.set(1.7, 0, -1.35);
     scene.add(coffeeTable);
 
-    const planterPot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.48, 24), wallStoneMat);
-    planterPot.position.set(2.55, 0.24, 1.85);
-    scene.add(planterPot);
+    // Realistic 260-Leaf Mediterranean Studio Olive Tree in Stoneware Amphora
+    const oliveTree = createRealisticOliveTree(mats);
+    oliveTree.position.set(2.95, 0, 2.35);
+    scene.add(oliveTree);
 
-    const oliveLeafMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#5a6b4e'),
-      roughness: 0.78,
-    });
-    const stemMat = new THREE.MeshStandardMaterial({ color: '#5c4734', roughness: 0.85 });
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 1.35, 10), stemMat);
-    stem.position.set(2.55, 1.05, 1.85);
-    scene.add(stem);
+    // Second delicate olive tree flanking the far left threshold for spatial balance
+    const oliveTreeLeft = createRealisticOliveTree(mats);
+    oliveTreeLeft.scale.setScalar(0.84);
+    oliveTreeLeft.position.set(-3.35, 0, 3.65);
+    scene.add(oliveTreeLeft);
 
-    [
-      [2.55, 1.72, 1.85, 0.36],
-      [2.32, 1.54, 1.72, 0.26],
-      [2.76, 1.56, 1.96, 0.28],
-      [2.48, 1.94, 1.92, 0.24],
-    ].forEach(([lx, ly, lz, lr]) => {
-      const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(lr, 1), oliveLeafMat);
-      foliage.position.set(lx, ly, lz);
-      scene.add(foliage);
-    });
-
-    // Editorial framed clinic art panels on reception right wall
-    const buildFramedArt = (tex: THREE.Texture, w: number, h: number) => {
+    // Framed Editorial Gallery Artworks in brushed brass shadow-box frames
+    const buildGalleryFrame = (tex: THREE.Texture, w: number, h: number) => {
       const grp = new THREE.Group();
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.06), brassMat);
-      grp.add(frame);
+      const outer = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.055), mats.brass);
+      outer.castShadow = true;
+      grp.add(outer);
+      const matBoard = new THREE.Mesh(
+        new THREE.PlaneGeometry(w + 0.02, h + 0.02),
+        mats.plaster
+      );
+      matBoard.position.z = 0.029;
+      grp.add(matBoard);
       const art = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
+        new THREE.PlaneGeometry(w - 0.06, h - 0.06),
         new THREE.MeshBasicMaterial({ map: tex })
       );
-      art.position.z = 0.035;
+      art.position.z = 0.032;
       grp.add(art);
       return grp;
     };
 
-    const art1 = buildFramedArt(smilePhotoTex, 1.55, 1.18);
-    art1.position.set(4.44, 2.1, 1.3);
+    const art1 = buildGalleryFrame(smilePhotoTex, 1.48, 1.12);
+    art1.position.set(4.46, 2.15, 0.85);
     art1.rotation.y = -Math.PI / 2;
     scene.add(art1);
 
-    const art2 = buildFramedArt(receptionPhotoTex, 1.85, 1.08);
-    art2.position.set(4.44, 2.1, -1.5);
+    const art2 = buildGalleryFrame(receptionPhotoTex, 1.78, 1.05);
+    art2.position.set(4.46, 2.15, -1.55);
     art2.rotation.y = -Math.PI / 2;
     scene.add(art2);
 
-    // Ceiling recessed warm light coves in reception
-    const receptionCove = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.42, 48), warmLightMat);
+    // Recessed architectural ceiling cove ring in Reception
+    const receptionCove = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.038, 16, 64), mats.warmEmissive);
     receptionCove.rotation.x = Math.PI / 2;
-    receptionCove.position.set(0, 4.36, 0.2);
+    receptionCove.position.set(0.2, 4.35, 0.1);
     scene.add(receptionCove);
 
+    // Diagonal Volumetric Morning Sunbeam pouring into Reception
+    const receptionSunbeam = createSunbeamMesh(3.4, 5.2);
+    receptionSunbeam.position.set(1.6, 2.1, 1.4);
+    receptionSunbeam.rotation.set(0.18, -0.45, 0.42);
+    scene.add(receptionSunbeam);
+
     // --------------------------------------------------------
-    // ACT I STAGE 2: ILLUMINATED ARCHED CORRIDOR (Z = -3.8 to -7.8)
+    // STAGE 2: ARCHITECTURAL ROMAN ARCH GALLERY CORRIDOR (Z = -3.8 to -7.8)
     // --------------------------------------------------------
-    [-4.1, -5.9, -7.7].forEach((zPos) => {
-      const archPortal = new THREE.Group();
-      archPortal.position.set(0, 0, zPos);
+    [-4.0, -6.1, -8.0].forEach((zPos) => {
+      const archWall = createArchitecturalArchWall(9.2, 4.42, 2.35, 1.48, 0.56, mats);
+      archWall.position.set(0, 0, zPos);
+      scene.add(archWall);
+    });
 
-      const leftCol = new THREE.Mesh(new THREE.BoxGeometry(1.5, 4.4, 0.42), wallStoneMat);
-      leftCol.position.set(-3.75, 2.2, 0);
-      archPortal.add(leftCol);
+    // Subtle brass sconces inside corridor gallery bays
+    [-5.05, -7.05].forEach((cz) => {
+      const sconceL = createLinearBrassSconce(mats);
+      sconceL.position.set(-4.44, 2.15, cz);
+      sconceL.rotation.y = Math.PI / 2;
+      scene.add(sconceL);
 
-      const rightCol = new THREE.Mesh(new THREE.BoxGeometry(1.5, 4.4, 0.42), wallStoneMat);
-      rightCol.position.set(3.75, 2.2, 0);
-      archPortal.add(rightCol);
-
-      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.85, 0.42), wallStoneMat);
-      topBeam.position.set(0, 3.98, 0);
-      archPortal.add(topBeam);
-
-      // Subtle warm gold light ring illuminating each architectural portal
-      const corridorArchMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color('#e8cb82'),
-        emissive: new THREE.Color('#c89c45'),
-        emissiveIntensity: 0.72,
-        roughness: 0.3,
-      });
-      const lightArch = new THREE.Mesh(
-        new THREE.TorusGeometry(2.96, 0.02, 12, 48, Math.PI),
-        corridorArchMat
-      );
-      lightArch.position.set(0, 0.9, 0.22);
-      archPortal.add(lightArch);
-
-      // Floor brass accent strip
-      const floorStrip = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.012, 0.045), brassMat);
-      floorStrip.position.set(0, 0.006, 0);
-      archPortal.add(floorStrip);
-
-      scene.add(archPortal);
+      const sconceR = createLinearBrassSconce(mats);
+      sconceR.position.set(4.44, 2.15, cz);
+      sconceR.rotation.y = -Math.PI / 2;
+      scene.add(sconceR);
     });
 
     // --------------------------------------------------------
-    // ACT I STAGE 3: CLINICAL TREATMENT SUITE (Z = -8.5 to -15.5)
+    // STAGE 3: SWISS-BOUTIQUE CLINICAL TREATMENT SUITE (Z = -8.5 to -15.6)
     // --------------------------------------------------------
     const suiteGroup = new THREE.Group();
-    suiteGroup.position.set(0, 0, -11.2);
+    suiteGroup.position.set(0, 0, -11.4);
     scene.add(suiteGroup);
 
-    // Fluted oak clinical cabinetry along left wall
-    const cabinetLower = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.92, 5.2), oakMat);
-    cabinetLower.position.set(-4.0, 0.46, 0.2);
-    suiteGroup.add(cabinetLower);
+    // Fluted white-oak clinical cabinetry with honed travertine countertop & brushed brass gooseneck faucet
+    const cabLower = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.9, 5.4), mats.oak);
+    cabLower.position.set(-4.02, 0.45, 0.1);
+    cabLower.castShadow = true;
+    cabLower.receiveShadow = true;
+    suiteGroup.add(cabLower);
 
-    const cabinetTop = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.06, 5.24), wallStoneMat);
-    cabinetTop.position.set(-4.0, 0.95, 0.2);
-    suiteGroup.add(cabinetTop);
+    const cabTop = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.055, 5.46), mats.floorStone);
+    cabTop.position.set(-4.02, 0.93, 0.1);
+    cabTop.receiveShadow = true;
+    suiteGroup.add(cabTop);
 
-    const cabinetUpper = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.3, 5.2), oakMat);
-    cabinetUpper.position.set(-4.2, 2.65, 0.2);
-    suiteGroup.add(cabinetUpper);
+    const cabBacksplash = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.98, 5.4), mats.wallStone);
+    cabBacksplash.position.set(-4.46, 1.44, 0.1);
+    suiteGroup.add(cabBacksplash);
 
-    const underCabLight = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 5.0), warmLightMat);
-    underCabLight.position.set(-3.98, 1.98, 0.2);
-    suiteGroup.add(underCabLight);
+    const cabUpper = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.4, 5.4), mats.oak);
+    cabUpper.position.set(-4.2, 2.66, 0.1);
+    cabUpper.castShadow = true;
+    suiteGroup.add(cabUpper);
 
-    // Sculpted Ergonomic Dental Chair (Cream leather + brushed brass + matte pearl)
-    const chairGroup = new THREE.Group();
-    chairGroup.position.set(-0.35, 0, 0.3);
-    chairGroup.rotation.y = 0.22;
-    suiteGroup.add(chairGroup);
+    const underCabLed = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.025, 5.2), mats.warmEmissive);
+    underCabLed.position.set(-4.0, 1.94, 0.1);
+    suiteGroup.add(underCabLed);
 
-    const chairPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.56, 0.24, 32), plasterMat);
-    chairPedestal.position.set(0, 0.12, 0);
-    chairGroup.add(chairPedestal);
+    // Sculpted Brushed-Brass Gooseneck Clinic Sink Faucet
+    const faucetCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.18, 0.96, 1.15),
+      new THREE.Vector3(-4.18, 1.24, 1.15),
+      new THREE.Vector3(-4.06, 1.32, 1.15),
+      new THREE.Vector3(-3.95, 1.24, 1.15),
+    ]);
+    const faucet = new THREE.Mesh(
+      new THREE.TubeGeometry(faucetCurve, 18, 0.014, 10, false),
+      mats.brass
+    );
+    suiteGroup.add(faucet);
 
-    const chairColumn = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.42), plasterMat);
-    chairColumn.position.set(0, 0.46, 0.06);
-    chairGroup.add(chairColumn);
+    // Sculpted Swiss-Boutique Ergonomic Dental Unit (Chair + Delivery Arm + Surgical Lamp!)
+    const dentalUnit = createSculptedDentalUnit(mats);
+    dentalUnit.position.set(-0.32, 0, 0.42);
+    dentalUnit.rotation.y = 0.24;
+    suiteGroup.add(dentalUnit);
 
-    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.15, 0.95), leatherCreamMat);
-    chairSeat.position.set(0, 0.78, 0.12);
-    chairGroup.add(chairSeat);
+    // Overhead Architectural Circular LED Ceiling Halo (matching clinic-suite.jpg!)
+    const ceilingRingBody = new THREE.Mesh(
+      new THREE.TorusGeometry(0.98, 0.055, 20, 72),
+      mats.ceramicPearl
+    );
+    ceilingRingBody.rotation.x = Math.PI / 2;
+    ceilingRingBody.position.set(-0.22, 3.82, 0.25);
+    suiteGroup.add(ceilingRingBody);
 
-    const chairLegRest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.13, 0.78), leatherCreamMat);
-    chairLegRest.position.set(0, 0.56, 0.84);
-    chairLegRest.rotation.x = 0.42;
-    chairGroup.add(chairLegRest);
+    const ceilingRingGlow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.98, 0.036, 16, 72),
+      mats.warmEmissive
+    );
+    ceilingRingGlow.rotation.x = Math.PI / 2;
+    ceilingRingGlow.position.set(-0.22, 3.78, 0.25);
+    suiteGroup.add(ceilingRingGlow);
 
-    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.98, 0.14), leatherCreamMat);
-    chairBack.position.set(0, 1.18, -0.58);
-    chairBack.rotation.x = -0.58;
-    chairGroup.add(chairBack);
-
-    const chairHeadrest = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.11), leatherCreamMat);
-    chairHeadrest.position.set(0, 1.62, -0.94);
-    chairHeadrest.rotation.x = -0.35;
-    chairGroup.add(chairHeadrest);
-
-    // Brushed brass armrests
-    [-0.43, 0.43].forEach((ax) => {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.62), brassMat);
-      arm.position.set(ax, 0.96, 0.02);
-      chairGroup.add(arm);
+    // Thin suspension cables holding the ring light from ceiling
+    [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].forEach((ang) => {
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.62, 6), mats.brass);
+      cable.position.set(-0.22 + Math.cos(ang) * 0.98, 4.12, 0.25 + Math.sin(ang) * 0.98);
+      suiteGroup.add(cable);
     });
 
-    // Overhead Circular Surgical LED Ring Light (matches clinic-suite.jpg!)
-    const surgicalRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.052, 18, 64), warmLightMat);
-    surgicalRing.rotation.x = Math.PI / 2;
-    surgicalRing.position.set(-0.25, 3.72, 0.1);
-    suiteGroup.add(surgicalRing);
+    // Arched Sunlit Frosted Architectural Window on Suite Right Wall (matching clinic-suite.jpg!)
+    const winShape = new THREE.Shape();
+    winShape.moveTo(-0.78, 0);
+    winShape.lineTo(0.78, 0);
+    winShape.lineTo(0.78, 1.52);
+    winShape.absarc(0, 1.52, 0.78, 0, Math.PI, false);
+    winShape.lineTo(-0.78, 0);
 
-    const surgicalRingRim = new THREE.Mesh(new THREE.TorusGeometry(0.97, 0.025, 16, 64), brassMat);
-    surgicalRingRim.rotation.x = Math.PI / 2;
-    surgicalRingRim.position.set(-0.25, 3.74, 0.1);
-    suiteGroup.add(surgicalRingRim);
+    const frostedWin = new THREE.Mesh(
+      new THREE.ShapeGeometry(winShape, 36),
+      new THREE.MeshBasicMaterial({ color: '#fbf5e8' })
+    );
+    frostedWin.position.set(4.46, 0.85, 1.75);
+    frostedWin.rotation.y = -Math.PI / 2;
+    suiteGroup.add(frostedWin);
+
+    const winBrassTrim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.79, 0.025, 12, 36, Math.PI),
+      mats.brass
+    );
+    winBrassTrim.position.set(4.44, 2.37, 1.75);
+    winBrassTrim.rotation.y = -Math.PI / 2;
+    suiteGroup.add(winBrassTrim);
+
+    // Soft Volumetric Sunbeam entering through the suite arched window
+    const suiteSunbeam = createSunbeamMesh(2.6, 4.8);
+    suiteSunbeam.position.set(2.4, 2.0, 1.5);
+    suiteSunbeam.rotation.set(0.12, -0.35, 0.55);
+    suiteGroup.add(suiteSunbeam);
 
     // Wall Diagnostic Display (right side of clinical suite)
-    const monitorFrame = buildFramedArt(suitePhotoTex, 2.05, 1.18);
-    monitorFrame.position.set(3.95, 1.95, -0.45);
-    monitorFrame.rotation.y = -Math.PI / 2.35;
+    const monitorFrame = buildGalleryFrame(suitePhotoTex, 2.02, 1.15);
+    monitorFrame.position.set(4.02, 1.98, -0.95);
+    monitorFrame.rotation.y = -Math.PI / 2.28;
     suiteGroup.add(monitorFrame);
 
-    // Frosted sunlit arched clinic window on right wall
-    const archedWindowGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.75, 2.65),
-      new THREE.MeshBasicMaterial({ color: '#fbf4e4' })
+    // Sculpted Fluted Stone Specimen Pedestal + Floating 5-Layer Porcelain Tooth Preview
+    const plinthShadow = createContactShadow(contactShadowTex, 1.75, 1.75, 0.72);
+    plinthShadow.position.set(0.0, 0.004, -2.95);
+    suiteGroup.add(plinthShadow);
+
+    const plinthBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5, 0.56, 1.04, 40),
+      mats.wallStone
     );
-    archedWindowGlow.position.set(4.46, 2.0, 1.9);
-    archedWindowGlow.rotation.y = -Math.PI / 2;
-    suiteGroup.add(archedWindowGlow);
+    plinthBody.position.set(0.0, 0.52, -2.95);
+    plinthBody.castShadow = true;
+    plinthBody.receiveShadow = true;
+    suiteGroup.add(plinthBody);
 
-    // Back-of-suite Specimen Plinth with Miniature Rotating 3D Tooth Preview (bridges into Act II!)
-    const toothPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 1.05, 36), wallStoneMat);
-    toothPlinth.position.set(0.0, 0.525, -3.1);
-    suiteGroup.add(toothPlinth);
+    const plinthCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.54, 0.53, 0.04, 40),
+      mats.floorStone
+    );
+    plinthCap.position.set(0.0, 1.055, -2.95);
+    suiteGroup.add(plinthCap);
 
-    const plinthBrassRim = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.018, 12, 48), brassMat);
+    const plinthBrassRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.535, 0.016, 14, 56),
+      mats.brass
+    );
     plinthBrassRim.rotation.x = Math.PI / 2;
-    plinthBrassRim.position.set(0.0, 1.05, -3.1);
+    plinthBrassRim.position.set(0.0, 1.08, -2.95);
     suiteGroup.add(plinthBrassRim);
 
     const miniTooth = buildAnatomicalToothRig();
     miniTooth.rootGroup.scale.setScalar(0.32);
-    miniTooth.rootGroup.position.set(0.0, 1.88, -3.1);
+    miniTooth.rootGroup.position.set(0.0, 1.92, -2.95);
     suiteGroup.add(miniTooth.rootGroup);
 
     // --------------------------------------------------------
-    // VOLUMETRIC GOLDEN SUNLIGHT DUST MOTES
+    // SUBTLE FLOATING GOLDEN SUNLIGHT DUST MOTES
     // --------------------------------------------------------
-    const particleCount = 160;
+    const particleCount = 120;
     const pPositions = new Float32Array(particleCount * 3);
     for (let i = 0; i < particleCount; i++) {
-      pPositions[i * 3] = (Math.random() - 0.5) * 7.6;
-      pPositions[i * 3 + 1] = 0.4 + Math.random() * 3.6;
-      pPositions[i * 3 + 2] = 9.5 - Math.random() * 24.5;
+      pPositions[i * 3] = (Math.random() - 0.5) * 7.2;
+      pPositions[i * 3 + 1] = 0.5 + Math.random() * 3.4;
+      pPositions[i * 3 + 2] = 9.0 - Math.random() * 23.5;
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
     const pMat = new THREE.PointsMaterial({
-      color: new THREE.Color('#efd38f'),
-      size: 0.048,
+      color: new THREE.Color('#f4dca0'),
+      size: 0.036,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.42,
       depthWrite: false,
     });
     const dustPoints = new THREE.Points(pGeo, pMat);
     scene.add(dustPoints);
 
     // --------------------------------------------------------
-    // FIRST-PERSON CAMERA SPLINE RAIL (Walking through the Doors!)
+    // FIRST-PERSON CAMERA SPLINE RAIL (Walking Through the Doors!)
     // --------------------------------------------------------
     const camPosCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.0, 1.68, 10.6),   // Outside facing arched glass & brass doors
-      new THREE.Vector3(0.0, 1.66, 7.2),    // Stepping across threshold as doors swing open
-      new THREE.Vector3(0.18, 1.65, 2.9),   // Entering sunlit reception hall
-      new THREE.Vector3(0.32, 1.64, -1.2),  // Passing curved travertine reception & lounge
-      new THREE.Vector3(0.0, 1.64, -5.8),   // Gliding down illuminated arched gallery
-      new THREE.Vector3(0.55, 1.68, -9.2),  // Entering clinical suite with ergonomic chair
-      new THREE.Vector3(0.0, 1.82, -12.35), // Framing specimen pedestal & anatomical tooth
+      new THREE.Vector3(0.0, 1.66, 10.6),   // Facing the bespoke arched brass & glass doors
+      new THREE.Vector3(0.0, 1.65, 7.1),    // Crossing the threshold as doors swing open
+      new THREE.Vector3(0.24, 1.64, 3.1),   // Entering sunlit reception with olive trees & curved desk
+      new THREE.Vector3(0.32, 1.63, -1.1),  // Passing lounge sofa & monolithic reception desk
+      new THREE.Vector3(0.0, 1.63, -5.8),   // Walking through thick Roman stone gallery arches
+      new THREE.Vector3(0.58, 1.67, -9.1),  // Entering clinical suite framing sculpted dental unit
+      new THREE.Vector3(0.0, 1.84, -12.35), // Framing porcelain tooth specimen pedestal
     ]);
 
     const camLookCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.0, 1.66, 5.2),
-      new THREE.Vector3(0.0, 1.62, 1.5),
-      new THREE.Vector3(-0.65, 1.52, -1.6),
-      new THREE.Vector3(0.15, 1.55, -6.2),
-      new THREE.Vector3(-0.1, 1.52, -10.8),
-      new THREE.Vector3(-0.15, 1.44, -12.6),
-      new THREE.Vector3(0.0, 1.86, -14.3),
+      new THREE.Vector3(0.0, 1.66, 5.0),
+      new THREE.Vector3(0.0, 1.6, 1.4),
+      new THREE.Vector3(-0.55, 1.48, -1.6),
+      new THREE.Vector3(0.1, 1.54, -6.2),
+      new THREE.Vector3(-0.08, 1.48, -11.0),
+      new THREE.Vector3(-0.18, 1.42, -12.4),
+      new THREE.Vector3(0.0, 1.88, -14.35),
     ]);
 
     // --------------------------------------------------------
@@ -739,21 +922,34 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
     window.addEventListener('resize', onResize);
 
     // --------------------------------------------------------
-    // ANIMATION LOOP (60fps smooth camera + doors + projected hotspots)
+    // 60FPS ANIMATION LOOP
     // --------------------------------------------------------
+    // Pause 3D walkthrough rendering whenever the walkthrough section is scrolled completely off-screen
+    let isSectionVisible = true;
+    const visObserver = new IntersectionObserver(
+      (entries) => {
+        isSectionVisible = entries[0]?.isIntersecting ?? true;
+      },
+      { rootMargin: '200px 0px' }
+    );
+    if (sectionRef.current) visObserver.observe(sectionRef.current);
+
     let rafId = 0;
     let lastTime = performance.now();
     let lastUiSync = 0;
     const tempVec = new THREE.Vector3();
-    const lookSmooth = new THREE.Vector3(0, 1.66, 5.2);
-    const posSmooth = new THREE.Vector3(0, 1.68, 10.6);
+    const lookSmooth = new THREE.Vector3(0, 1.66, 5.0);
+    const posSmooth = new THREE.Vector3(0, 1.66, 10.6);
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      if (!isSectionVisible && !autoTourRef.current) {
+        lastTime = now;
+        return;
+      }
+      const dt = Math.max(0.001, Math.min(0.05, (now - lastTime) / 1000));
       lastTime = now;
 
-      // Auto-tour mode smoothly scrolls down the walkthrough runway
       if (autoTourRef.current && sectionRef.current) {
         const sec = sectionRef.current;
         const scrollable = Math.max(1, sec.offsetHeight - window.innerHeight);
@@ -769,58 +965,58 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
         }
       }
 
-      // Smooth camera rail damping
       const lerpAlpha = reducedMotionRef.current ? 1 : 1 - Math.exp(-dt * 7.5);
-      progressSmoothRef.current += (progressTargetRef.current - progressSmoothRef.current) * lerpAlpha;
+      progressSmoothRef.current +=
+        (progressTargetRef.current - progressSmoothRef.current) * lerpAlpha;
       const t = clamp(progressSmoothRef.current, 0, 1);
 
-      // Door opening choreography: swings open smoothly between 3% and 23% scroll!
+      // Door opening choreography: swings open smoothly between 3% and 23% scroll
       const doorOpen = smoothstep(0.03, 0.23, t);
       const maxAngle = Math.PI * 0.54;
       leftDoorPivot.rotation.y = doorOpen * maxAngle;
       rightDoorPivot.rotation.y = -doorOpen * maxAngle;
 
-      // Camera rail evaluation + subtle first-person head-look & organic stride cadence
       const targetPos = camPosCurve.getPointAt(t);
       const targetLook = camLookCurve.getPointAt(t);
 
-      const strideBob = reducedMotionRef.current ? 0 : Math.sin(t * Math.PI * 12) * 0.025;
-      const headYaw = reducedMotionRef.current ? 0 : pointerNormRef.current.x * 0.34;
-      const headPitch = reducedMotionRef.current ? 0 : -pointerNormRef.current.y * 0.16;
+      const strideBob = reducedMotionRef.current ? 0 : Math.sin(t * Math.PI * 12) * 0.022;
+      const headYaw = reducedMotionRef.current ? 0 : pointerNormRef.current.x * 0.3;
+      const headPitch = reducedMotionRef.current ? 0 : -pointerNormRef.current.y * 0.14;
 
       posSmooth.lerp(
-        tempVec.set(targetPos.x + headYaw * 0.18, targetPos.y + strideBob, targetPos.z),
+        tempVec.set(targetPos.x + headYaw * 0.16, targetPos.y + strideBob, targetPos.z),
         lerpAlpha
       );
       lookSmooth.lerp(
-        new THREE.Vector3(targetLook.x + headYaw * 0.85, targetLook.y + headPitch * 0.45, targetLook.z),
+        new THREE.Vector3(
+          targetLook.x + headYaw * 0.78,
+          targetLook.y + headPitch * 0.4,
+          targetLook.z
+        ),
         lerpAlpha
       );
 
       camera.position.copy(posSmooth);
       camera.lookAt(lookSmooth);
 
-      // Gently animate floating mini-tooth specimen in back of suite
       const elapsed = now * 0.001;
       if (!reducedMotionRef.current) {
         miniTooth.rootGroup.rotation.y = elapsed * 0.45;
-        miniTooth.rootGroup.position.y = 1.88 + Math.sin(elapsed * 1.4) * 0.05;
+        miniTooth.rootGroup.position.y = 1.92 + Math.sin(elapsed * 1.4) * 0.045;
         const previewExplode = smoothstep(0.74, 0.98, t) * 0.65;
         miniTooth.layers.forEach((layer) => {
           layer.group.position.lerpVectors(layer.baseOffset, layer.explodeTarget, previewExplode);
         });
-        dustPoints.rotation.y = Math.sin(elapsed * 0.08) * 0.04;
+        dustPoints.rotation.y = Math.sin(elapsed * 0.08) * 0.035;
       }
 
       renderer.render(scene, camera);
 
-      // Sync React HUD + 3D-to-2D projected hotspot positions at ~30fps to keep React lightweight
       if (now - lastUiSync > 32) {
         lastUiSync = now;
         setProgress(t);
 
-        const stationIndex =
-          t < 0.22 ? 0 : t < 0.56 ? 1 : t < 0.86 ? 2 : 3;
+        const stationIndex = t < 0.22 ? 0 : t < 0.56 ? 1 : t < 0.86 ? 2 : 3;
         setActiveStationIdx(stationIndex);
 
         const w = host.clientWidth;
@@ -854,20 +1050,25 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
 
     return () => {
       cancelAnimationFrame(rafId);
+      visObserver.disconnect();
       window.removeEventListener('scroll', updateScrollTarget);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
       mqReduced.removeEventListener('change', onMqChange);
-      renderer.dispose();
-      travertineFloorTex.dispose();
-      travertineWallTex.dispose();
-      flutedOakTex.dispose();
+      envTarget.dispose();
+      floorTravPBR.dispose();
+      wallTravPBR.dispose();
+      flutedOakPBR.dispose();
+      plasterTex.dispose();
+      boucleTex.dispose();
+      contactShadowTex.dispose();
       doorLeftTex.dispose();
       doorRightTex.dispose();
       receptionSignTex.dispose();
       receptionPhotoTex.dispose();
       smilePhotoTex.dispose();
       suitePhotoTex.dispose();
+      renderer.dispose();
       if (renderer.domElement.parentNode === host) {
         host.removeChild(renderer.domElement);
       }
@@ -886,7 +1087,7 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
       style={{ height: '420vh', minHeight: '2800px' }}
     >
       <div className="sticky top-0 h-[100dvh] w-full overflow-hidden">
-        {/* Live 3D WebGL Canvas */}
+        {/* Live Photorealistic PBR 3D WebGL Canvas */}
         <div
           ref={canvasHostRef}
           className="absolute inset-0 h-full w-full"
@@ -899,10 +1100,10 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
             <img
               src={
                 activeStationIdx === 0
-                  ? '/media/clinic-entrance.jpg'
+                  ? './media/clinic-entrance.jpg'
                   : activeStationIdx === 1
-                  ? '/media/clinic-reception.jpg'
-                  : '/media/clinic-suite.jpg'
+                  ? './media/clinic-reception.jpg'
+                  : './media/clinic-suite.jpg'
               }
               alt="Recorrido arquitectónico de Consultorio Dental DentalZen"
               className="h-full w-full object-cover"
@@ -916,15 +1117,13 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
           style={{
             background: isAtDoors
               ? 'linear-gradient(100deg, rgba(18,14,10,0.88) 0%, rgba(18,14,10,0.68) 44%, rgba(18,14,10,0.22) 86%, rgba(18,14,10,0.42) 100%), linear-gradient(180deg, rgba(18,14,10,0.52) 0%, rgba(18,14,10,0.08) 42%, rgba(18,14,10,0.82) 100%)'
-              : 'linear-gradient(180deg, rgba(22,18,14,0.56) 0%, rgba(22,18,14,0.06) 35%, rgba(22,18,14,0.72) 100%)',
+              : 'linear-gradient(180deg, rgba(22,18,14,0.52) 0%, rgba(22,18,14,0.04) 34%, rgba(22,18,14,0.68) 100%)',
             transition: 'background 360ms ease',
           }}
           aria-hidden="true"
         />
 
-        {/* ============================================================
-            INTERACTIVE 3D ENVIRONMENT HOTSPOTS (Projected from WebGL)
-            ============================================================ */}
+        {/* INTERACTIVE 3D ENVIRONMENT HOTSPOTS */}
         <div className="pointer-events-none absolute inset-0 z-20">
           {projectedHotspots.map(({ hotspot, x, y, visible, opacity }) => {
             if (!visible || isAtDoors) return null;
@@ -985,9 +1184,7 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
             <p className="mt-2.5 text-sm leading-relaxed text-[#E3DAC9]">
               {openHotspot.description}
             </p>
-            <p className="mt-2 text-xs leading-relaxed text-[#C7BCA9]">
-              {openHotspot.detail}
-            </p>
+            <p className="mt-2 text-xs leading-relaxed text-[#C7BCA9]">{openHotspot.detail}</p>
             <div className="mt-4 flex items-center gap-3">
               <button
                 type="button"
@@ -1007,12 +1204,8 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
           </div>
         )}
 
-        {/* ============================================================
-            HERO ENTRY OVERLAY (Visible cleanly at the doors, recedes as you walk in)
-            ============================================================ */}
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-full flex-col justify-between pt-20 pb-24 sm:pt-24 sm:pb-24"
-        >
+        {/* HERO ENTRY OVERLAY */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-full flex-col justify-between pt-20 pb-24 sm:pt-24 sm:pb-24">
           <div className="dz-wrap">
             {isAtDoors ? (
               <div className="max-w-2xl pt-2 sm:pt-6">
@@ -1048,10 +1241,9 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
                 </div>
               </div>
             ) : (
-              /* Receding Editorial Room Caption while walking inside the 3D clinic */
               <div
                 key={currentStation.id}
-                className="dz-popover max-w-lg rounded-[14px] border border-[#F7F3EA]/12 bg-[#16120E]/68 px-5 py-4 backdrop-blur-md"
+                className="dz-popover max-w-lg rounded-[14px] border border-[#F7F3EA]/12 bg-[#16120E]/72 px-5 py-4 backdrop-blur-md"
                 style={{ ['--transform-origin' as string]: 'left top' }}
               >
                 <h2 className="font-display text-[clamp(1.65rem,3vw,2.35rem)] font-medium leading-[1.08] tracking-[-0.02em] text-[#FAF8F2]">
@@ -1064,7 +1256,6 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
             )}
           </div>
 
-          {/* Scroll Prompt at Doorway */}
           {isAtDoors && (
             <div className="dz-wrap flex items-center justify-between">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-[#F0D694]">
@@ -1079,14 +1270,12 @@ export const ClinicWalkthrough3D: React.FC<ClinicWalkthrough3DProps> = ({
           )}
         </div>
 
-        {/* ============================================================
-            BOTTOM ARCHITECTURAL WAYFINDER RAIL (Game-like Room Teleport & Auto-Walk)
-            ============================================================ */}
+        {/* BOTTOM ARCHITECTURAL WAYFINDER RAIL */}
         <div className="absolute inset-x-0 bottom-4 z-30 sm:bottom-5">
           <div className="dz-wrap flex items-center justify-between gap-3">
             <nav
               aria-label="Estaciones del recorrido virtual"
-              className="flex flex-1 items-center gap-1 overflow-x-auto rounded-full border border-[#F7F3EA]/14 bg-[#16120E]/82 p-1.5 backdrop-blur-xl sm:flex-initial"
+              className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto rounded-full border border-[#F7F3EA]/14 bg-[#16120E]/82 p-1.5 backdrop-blur-xl sm:flex-initial"
             >
               {WALKTHROUGH_STATIONS.map((st, idx) => {
                 const isActive = activeStationIdx === idx;

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Calendar, Layers, RotateCcw, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { TOOTH_LAYERS, type ToothLayerInfo } from '../data/clinicData';
 import { buildAnatomicalToothRig } from '../three/toothGeometry';
@@ -75,7 +76,7 @@ export const ToothAnatomy3D: React.FC<ToothAnatomy3DProps> = ({
       return () => mqReduced.removeEventListener('change', onMq);
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -87,13 +88,18 @@ export const ToothAnatomy3D: React.FC<ToothAnatomy3DProps> = ({
 
     const scene = new THREE.Scene();
 
-    const camera = new THREE.PerspectiveCamera(
-      38,
-      Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight),
-      0.1,
-      40
-    );
-    camera.position.set(0, 0.12, 8.7);
+    // Studio RoomEnvironment IBL reflections for realistic porcelain enamel & precious champagne gold
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.85;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    const initAspect = Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight);
+    const camera = new THREE.PerspectiveCamera(38, initAspect, 0.1, 40);
+    camera.position.set(0, 0.12, initAspect < 0.95 ? 9.4 : 8.7);
     camera.lookAt(0, -0.18, 0);
 
     // Studio three-point jewelry-grade lighting
@@ -205,7 +211,9 @@ export const ToothAnatomy3D: React.FC<ToothAnatomy3DProps> = ({
       if (!host) return;
       const w = Math.max(1, host.clientWidth);
       const h = Math.max(1, host.clientHeight);
-      camera.aspect = w / h;
+      const aspect = w / h;
+      camera.aspect = aspect;
+      camera.position.z = aspect < 0.95 ? 9.4 : 8.7;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
@@ -234,9 +242,29 @@ export const ToothAnatomy3D: React.FC<ToothAnatomy3DProps> = ({
       raiz: 0.96,
     };
 
+    // Pause 3D tooth WebGL loop when section is scrolled off-screen to preserve mobile battery & 60fps
+    let isVisible = true;
+    const visObserver = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries[0]?.isIntersecting ?? true;
+      },
+      { rootMargin: '250px 0px' }
+    );
+    if (sectionRef.current) visObserver.observe(sectionRef.current);
+
+    // Position layers initially so the very first rendered frame shows the sculpted tooth cleanly
+    layers.forEach((layer) => {
+      layer.group.position.lerpVectors(layer.baseOffset, layer.explodeTarget, currentExplode);
+    });
+    renderer.render(scene, camera);
+
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      if (!isVisible) {
+        lastTime = now;
+        return;
+      }
+      const dt = Math.max(0.001, Math.min(0.05, (now - lastTime) / 1000));
       lastTime = now;
       const smooth = reducedMotion ? 1 : 1 - Math.exp(-dt * 8.5);
 
@@ -325,6 +353,7 @@ export const ToothAnatomy3D: React.FC<ToothAnatomy3DProps> = ({
 
     return () => {
       cancelAnimationFrame(rafId);
+      visObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', endDrag);
@@ -333,6 +362,7 @@ export const ToothAnatomy3D: React.FC<ToothAnatomy3DProps> = ({
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       mqReduced.removeEventListener('change', onMq);
+      envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === host) {
         host.removeChild(renderer.domElement);
@@ -416,7 +446,7 @@ export const ToothAnatomy3D: React.FC<ToothAnatomy3DProps> = ({
 
               {!webglReady && (
                 <img
-                  src="/media/dental-craft.jpg"
+                  src="./media/dental-craft.jpg"
                   alt="Macro de corona de porcelana y anatomía dental en piedra travertino"
                   className="absolute inset-0 h-full w-full object-cover"
                 />

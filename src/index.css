@@ -103,6 +103,15 @@ p {
   background: rgba(201, 171, 103, 0.62);
 }
 
+/* Hide scrollbars cleanly on touch-scrollable horizontal pill bars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Skip Link — accessible above fixed chrome */
 .skip-link {
   position: fixed;

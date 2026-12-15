@@ -33,7 +33,7 @@ export const DoctorAndPhilosophy: React.FC = () => {
           <div className="grid gap-4 sm:grid-cols-12 lg:col-span-6">
             <div className="dz-photo-zoom overflow-hidden rounded-[16px] sm:col-span-7">
               <img
-                src="/media/clinic-reception.jpg"
+                src="./media/clinic-reception.jpg"
                 alt="Recepción del consultorio DentalZen con acabados en piedra travertino y roble"
                 className="aspect-[4/5] h-full w-full object-cover"
               />
@@ -41,7 +41,7 @@ export const DoctorAndPhilosophy: React.FC = () => {
             <div className="flex flex-col gap-4 sm:col-span-5">
               <div className="dz-photo-zoom flex-1 overflow-hidden rounded-[16px]">
                 <img
-                  src="/media/clinic-entrance.jpg"
+                  src="./media/clinic-entrance.jpg"
                   alt="Puertas arqueadas de vidrio y latón en el acceso de DentalZen"
                   className="aspect-[4/3] h-full w-full object-cover sm:aspect-auto"
                 />

@@ -48,17 +48,19 @@ export const Navbar: React.FC<NavbarProps> = ({ onBookClick }) => {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,color] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+        className={`fixed inset-x-0 top-0 z-50 transition-[background-color,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
           scrolledPastDark
-            ? 'border-b border-[#1E1914]/10 bg-[#FAF8F2]/92 text-[#1E1914] backdrop-blur-lg'
-            : 'border-b border-[#F7F3EA]/10 bg-[#16120E]/64 text-[#FAF8F2] backdrop-blur-md'
+            ? 'border-b border-[#1E1914]/10 bg-[#FAF8F2]/94 text-[#1E1914] backdrop-blur-lg'
+            : 'border-b border-[#F7F3EA]/10 bg-[#16120E]/68 text-[#FAF8F2] backdrop-blur-md'
         }`}
       >
         <div className="dz-wrap flex h-[68px] items-center justify-between gap-4">
           {/* Brand Seal (Custom Geometric SVG Mark — zero emoji) */}
           <a
             href="#recorrido"
-            className="flex min-h-[44px] items-center gap-2.5 text-left no-underline"
+            className={`flex min-h-[44px] items-center gap-2.5 text-left no-underline ${
+              scrolledPastDark ? 'text-[#1E1914]' : 'text-[#FAF8F2]'
+            }`}
             aria-label="Consultorio Dental DentalZen — Inicio"
           >
             <svg
@@ -84,7 +86,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onBookClick }) => {
               />
             </svg>
             <span className="leading-tight">
-              <span className="font-display block text-xl font-semibold tracking-[0.04em]">
+              <span
+                className={`font-display block text-xl font-semibold tracking-[0.04em] ${
+                  scrolledPastDark ? 'text-[#1E1914]' : 'text-[#FAF8F2]'
+                }`}
+              >
                 DENTALZEN
               </span>
               <span
