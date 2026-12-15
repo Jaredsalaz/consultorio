@@ -1,0 +1,503 @@
+@import "tailwindcss";
+
+:root {
+  /* DentalZen Brand Tokens (extracted from official flyer) */
+  --bg-ivory: #faf8f2;
+  --bg-travertine: #f1ece0;
+  --bg-stone: #e7dfd0;
+  --bg-obsidian: #16120e;
+  --bg-espresso: #211b15;
+  --bg-espresso-elevated: #2a221a;
+
+  --ink-primary: #1e1914;
+  --ink-muted: #584d3f;
+  --ink-light: #f7f3ea;
+  --ink-light-muted: #ccc1ae;
+
+  --gold-brand: #a8873e;
+  --gold-soft: #c9ab67;
+  --gold-text-light: #765b1c; /* >= 5.7:1 contrast on #FAF8F2 */
+  --gold-text-dark: #e2c47d;  /* >= 10.6:1 contrast on #16120E */
+
+  --border-light: rgba(30, 25, 20, 0.12);
+  --border-gold-light: rgba(168, 135, 62, 0.34);
+  --border-dark: rgba(247, 243, 234, 0.13);
+  --border-gold-dark: rgba(226, 196, 125, 0.34);
+
+  --state-success: #2a654a;
+  --state-success-bg: #ebf4ef;
+  --state-error: #a13428;
+  --state-error-bg: #faecea;
+
+  /* Typography */
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-sans: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Layout Rhythm (Taste equal edges) */
+  --container-max: 1320px;
+  --gutter: clamp(1.25rem, 3.8vw, 3.25rem);
+
+  /* Emil Kowalski Animate Tokens */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 150ms;
+  --dur-popover: 190ms;
+  --dur-modal: 250ms;
+  --dur-drawer: 480ms;
+  --dur-toast: 400ms;
+
+  /* Radii */
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-pill: 9999px;
+}
+
+/* Base & Browser Surface Theming (Impeccable craft floor) */
+html {
+  background-color: var(--bg-obsidian);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  scroll-behavior: auto;
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-ivory);
+  color: var(--ink-primary);
+  line-height: 1.6;
+  overflow-x: clip;
+  caret-color: var(--gold-brand);
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background-color: rgba(168, 135, 62, 0.24);
+  color: var(--ink-primary);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-obsidian);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(201, 171, 103, 0.36);
+  border-radius: 9999px;
+  border: 2px solid var(--bg-obsidian);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 171, 103, 0.62);
+}
+
+/* Skip Link — accessible above fixed chrome */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 1000;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--bg-obsidian);
+  color: var(--ink-light);
+  border: 1px solid var(--gold-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-160%);
+  transition: transform 180ms var(--ease-out);
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--gold-text-dark);
+  outline-offset: 3px;
+}
+
+/* Universal high-contrast keyboard focus */
+:focus-visible {
+  outline: 2px solid var(--gold-brand);
+  outline-offset: 3px;
+}
+
+/* Container with equal left & right edges */
+.dz-wrap {
+  width: 100%;
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* Typography helpers */
+.font-display {
+  font-family: var(--font-serif);
+  text-wrap: balance;
+}
+
+.font-mono-spec {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Arch framing echoing the DentalZen brand flyer */
+.dz-arch-frame {
+  border-top-left-radius: 999px;
+  border-top-right-radius: 999px;
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+  overflow: hidden;
+}
+
+.dz-arch-soft {
+  border-top-left-radius: clamp(48px, 10vw, 130px);
+  border-top-right-radius: clamp(48px, 10vw, 130px);
+  border-bottom-left-radius: 14px;
+  border-bottom-right-radius: 14px;
+  overflow: hidden;
+}
+
+/* ============================================================
+   ANIMATE BY EMIL KOWALSKI — Tactile Primitives & Motion Rules
+   ============================================================ */
+
+@layer components {
+/* Tactile Pressable Button (never transition: all) */
+.dz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 46px;
+  padding: 0.72rem 1.45rem;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.dz-btn:active {
+  transform: scale(0.97);
+}
+
+.dz-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.dz-btn-primary {
+  background-color: #e2c47d;
+  color: #16120e;
+  border-color: rgba(22, 18, 14, 0.14);
+}
+
+.dz-btn-dark {
+  background-color: var(--ink-primary);
+  color: var(--ink-light);
+}
+
+.dz-btn-light {
+  background-color: var(--bg-ivory);
+  color: var(--ink-primary);
+}
+
+.dz-btn-outline-dark {
+  background-color: rgba(22, 18, 14, 0.72);
+  color: var(--ink-light);
+  border-color: var(--border-gold-dark);
+  backdrop-filter: blur(10px);
+}
+
+.dz-btn-outline-light {
+  background-color: transparent;
+  color: var(--ink-primary);
+  border-color: var(--border-light);
+}
+}
+
+/* Hover motion strictly gated for fine pointers (Emil Kowalski Rule 7) */
+@media (hover: hover) and (pointer: fine) {
+  .dz-btn-primary:hover:not(:disabled) {
+    background-color: #d6b466;
+    transform: translateY(-1px);
+  }
+  .dz-btn-dark:hover:not(:disabled) {
+    background-color: #2f2720;
+    transform: translateY(-1px);
+  }
+  .dz-btn-light:hover:not(:disabled) {
+    background-color: #ffffff;
+    transform: translateY(-1px);
+  }
+  .dz-btn-outline-dark:hover:not(:disabled) {
+    background-color: rgba(226, 196, 125, 0.14);
+    border-color: var(--gold-text-dark);
+    transform: translateY(-1px);
+  }
+  .dz-btn-outline-light:hover:not(:disabled) {
+    border-color: var(--gold-brand);
+    background-color: rgba(168, 135, 62, 0.07);
+    transform: translateY(-1px);
+  }
+
+  /* Subtle Taste card lift & photo zoom inside frame */
+  .dz-hover-lift {
+    transition:
+      transform 220ms var(--ease-out),
+      border-color 220ms ease,
+      background-color 220ms ease;
+  }
+  .dz-hover-lift:hover {
+    transform: translateY(-2px);
+  }
+
+  .dz-photo-zoom img {
+    transition: transform 420ms var(--ease-out);
+  }
+  .dz-photo-zoom:hover img {
+    transform: scale(1.028);
+  }
+
+  .dz-link-underline {
+    position: relative;
+  }
+  .dz-link-underline::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -2px;
+    height: 1px;
+    background-color: currentColor;
+    transform: scaleX(0);
+    transform-origin: right center;
+    transition: transform 220ms var(--ease-out);
+  }
+  .dz-link-underline:hover::after {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+}
+
+/* Origin-aware Popover (never scale(0)) */
+.dz-popover {
+  transform-origin: var(--transform-origin, center bottom);
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity var(--dur-popover) var(--ease-out),
+    transform var(--dur-popover) var(--ease-out);
+}
+
+@starting-style {
+  .dz-popover {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+}
+
+/* Centered Modal (exempt from trigger transform-origin per Animate skill) */
+.dz-modal-backdrop {
+  opacity: 1;
+  transition: opacity var(--dur-modal) var(--ease-out);
+}
+
+@starting-style {
+  .dz-modal-backdrop {
+    opacity: 0;
+  }
+}
+
+.dz-modal-panel {
+  transform-origin: center;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--dur-modal) var(--ease-out),
+    transform var(--dur-modal) var(--ease-out);
+}
+
+@starting-style {
+  .dz-modal-panel {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Sonner-inspired Toast (Emil Kowalski Recipe: 400ms ease, slide from bottom) */
+.dz-toast {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--dur-toast) ease,
+    transform var(--dur-toast) ease;
+}
+
+@starting-style {
+  .dz-toast {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* Hero initial staggered entrance (Taste + Animate non-uniform stagger, never blocks interaction) */
+@keyframes dzHeroEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dz-enter-1 {
+  animation: dzHeroEnter 420ms var(--ease-out) both;
+}
+.dz-enter-2 {
+  animation: dzHeroEnter 420ms var(--ease-out) 60ms both;
+}
+.dz-enter-3 {
+  animation: dzHeroEnter 420ms var(--ease-out) 110ms both;
+}
+
+/* Subtle hotspot beacon ring (compositor transform + opacity only) */
+@keyframes dzBeaconPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+.dz-beacon-ring {
+  animation: dzBeaconPulse 2.6s var(--ease-out) infinite;
+}
+
+/* Clinic Film Ken Burns smooth compositor motion */
+.dz-film-frame {
+  transition:
+    opacity 700ms var(--ease-in-out),
+    transform 6000ms linear;
+}
+
+/* Custom range slider for Tooth Layer Explode control */
+.dz-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dz-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(247, 243, 234, 0.22);
+}
+
+.dz-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--gold-text-dark);
+  border: 2px solid var(--bg-obsidian);
+  margin-top: -9.5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 150ms var(--ease-out);
+}
+
+.dz-slider:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.dz-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(247, 243, 234, 0.22);
+}
+
+.dz-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--gold-text-dark);
+  border: 2px solid var(--bg-obsidian);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Reduced motion: gentler opacity-only transitions, preserve state legibility (Animate + Impeccable) */
+@media (prefers-reduced-motion: reduce) {
+  .dz-enter-1,
+  .dz-enter-2,
+  .dz-enter-3 {
+    animation-name: dzFadeOnly;
+    animation-delay: 0ms;
+    animation-duration: 220ms;
+  }
+
+  .dz-beacon-ring {
+    animation: none;
+    opacity: 0.35;
+  }
+
+  .dz-popover,
+  .dz-modal-panel,
+  .dz-toast {
+    transform: none !important;
+  }
+
+  .dz-film-frame {
+    transition: opacity 320ms ease;
+  }
+}
+
+@keyframes dzFadeOnly {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
